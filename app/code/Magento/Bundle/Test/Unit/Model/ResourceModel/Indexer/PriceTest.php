@@ -232,6 +232,41 @@ class PriceTest extends TestCase
     }
 
     /**
+     * The option aggregate groups by option_id; group_type is per option, so MIN(group_type) must
+     * decide between MAX(price) (single-choice) and SUM(price) (multi-choice) without a bare column.
+     */
+    public function testBundleOptionPriceSelectAggregatesGroupType(): void
+    {
+        $columns = null;
+        $grouped = null;
+        $select = $this->createMock(Select::class);
+        $select->method('from')->willReturnSelf();
+        $select->expects($this->once())->method('group')->willReturnCallback(
+            function ($group) use (&$grouped, $select) {
+                $grouped = $group;
+                return $select;
+            }
+        );
+        $select->expects($this->once())->method('columns')->willReturnCallback(
+            function ($cols) use (&$columns, $select) {
+                $columns = $cols;
+                return $select;
+            }
+        );
+        $this->connectionMock->method('select')->willReturn($select);
+        $this->connectionMock->method('getCheckSql')->willReturnCallback(
+            static fn ($condition, $true, $false) => new \Zend_Db_Expr("IF($condition, $true, $false)")
+        );
+
+        $method = new \ReflectionMethod($this->priceModel, 'getBundleOptionPriceSelect');
+        $method->setAccessible(true);
+        $this->assertSame($select, $method->invoke($this->priceModel));
+
+        $this->assertSame(['entity_id', 'customer_group_id', 'website_id', 'option_id'], $grouped);
+        $this->assertSame('IF(MIN(group_type) = 0, MAX(price), SUM(price))', (string)$columns['max_price']);
+    }
+
+    /**
      * Tests create Bundle Price temporary table
      */
     public function testGetBundlePriceTable(): void
