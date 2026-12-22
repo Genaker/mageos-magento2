@@ -83,6 +83,43 @@ class DbValidatorTest extends TestCase
         $this->assertTrue($this->dbValidator->checkDatabaseConnection('name', 'host:3339', 'user', 'password'));
     }
 
+    public function testCheckDatabaseConnectionPassesEngine(): void
+    {
+        $this->connectionFactory = $this->createMock(ConnectionFactory::class);
+        $this->connectionFactory->expects($this->once())
+            ->method('create')
+            ->with($this->callback(static function (array $config): bool {
+                return ($config['engine'] ?? null) === 'postgresql';
+            }))
+            ->willReturn($this->connection);
+        $this->dbValidator = new DbValidator($this->connectionFactory);
+
+        $this->connection->method('fetchOne')->willReturn('8.4.0');
+        $pdo = $this->createMock(\Zend_Db_Statement_Interface::class);
+        $this->connection->method('query')->willReturn($pdo);
+        $pdo->method('fetchAll')->willReturnMap(
+            [
+                [\PDO::FETCH_COLUMN, 0, ['name']],
+                [\PDO::FETCH_NUM, null, [
+                    ['SELECT'], ['INSERT'], ['UPDATE'], ['DELETE'], ['CREATE'], ['DROP'], ['INDEX'],
+                    ['ALTER'], ['CREATE TEMPORARY TABLES'], ['LOCK TABLES'], ['EXECUTE'], ['CREATE VIEW'],
+                    ['SHOW VIEW'], ['CREATE ROUTINE'], ['ALTER ROUTINE'], ['TRIGGER'],
+                ]],
+            ]
+        );
+
+        $this->assertTrue(
+            $this->dbValidator->checkDatabaseConnectionWithDriverOptions(
+                'name',
+                'host',
+                'user',
+                'password',
+                [],
+                'postgresql'
+            )
+        );
+    }
+
     public function testCheckDatabaseConnectionNotEnoughPrivileges()
     {
         $this->expectException('Magento\Setup\Exception');

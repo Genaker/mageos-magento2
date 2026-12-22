@@ -98,6 +98,10 @@ class IndexerTableSwapperTest extends TestCase
                 }
             });
 
+        $this->adapterInterfaceMock->expects($this->once())
+            ->method('createTableLike')
+            ->with($temporaryTableName, $originalTableName);
+
         $this->assertEquals(
             $temporaryTableName,
             $model->getWorkingTableName($originalTableName)
