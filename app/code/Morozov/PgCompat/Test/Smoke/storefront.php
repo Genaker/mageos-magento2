@@ -17,12 +17,13 @@ $om->get(\Magento\Framework\App\State::class)->setAreaCode('adminhtml');
 $om->get(\Magento\Framework\Registry::class)->register('isSecureArea', true);
 $connection = $om->get(\Magento\Framework\App\ResourceConnection::class)->getConnection();
 $check = static function (string $name, bool $ok, string $detail = ''): void {
-    echo ($ok ? 'ok   ' : 'FAIL ') . $name . ($detail === '' ? '' : ' (' . $detail . ')') . PHP_EOL;
+    $line = $name . ($detail === '' ? '' : ' (' . $detail . ')');
     if (!$ok) {
-        exit(1);
+        throw new \RuntimeException('FAIL ' . $line);
     }
+    fwrite(STDOUT, 'ok   ' . $line . PHP_EOL);
 };
-echo 'Adapter: ' . get_parent_class($connection) . PHP_EOL;
+fwrite(STDOUT, 'Adapter: ' . get_parent_class($connection) . PHP_EOL);
 
 $suffix = bin2hex(random_bytes(3));
 $category = $om->create(\Magento\Catalog\Model\Category::class);
@@ -60,6 +61,20 @@ $check('filter by attributes', $collection->getSize() === 2, (string) $collectio
 
 $quoted = $connection->quoteIdentifier('price; DROP TABLE x --');
 $check('identifiers are quoted', in_array($quoted[0], ['"', '`'], true), $quoted);
+
+$config = $connection->getTableName('core_config_data');
+$path = ['path = ?' => "smoke/$suffix"];
+$connection->insert($config, ['path' => "smoke/$suffix", 'value' => 'a', 'updated_at' => '2020-01-01 00:00:00']);
+$updatedAt = static fn () => substr(
+    (string) $connection->fetchOne("SELECT updated_at FROM $config WHERE path = ?", ["smoke/$suffix"]),
+    0,
+    10
+);
+$connection->update($config, ['value' => 'a'], $path);
+$unchanged = $updatedAt();
+$connection->update($config, ['value' => 'b'], $path);
+$check('update date follows real changes only', $unchanged === '2020-01-01' && $updatedAt() > $unchanged, $updatedAt());
+$connection->delete($config, $path);
 
 $store = $om->get(\Magento\Store\Model\StoreManagerInterface::class)->getStore(1);
 $quote = $om->create(\Magento\Quote\Model\Quote::class);

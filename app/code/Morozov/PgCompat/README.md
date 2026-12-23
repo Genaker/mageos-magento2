@@ -25,6 +25,11 @@ This branch already contains the portable SQL the module needs, so there are no 
 - MySQL-only session settings (`max_heap_table_size`, `max_allowed_packet`, `UNIQUE_CHECKS`) are skipped on Postgres by
   plugins under `Compat/` and by the adapter.
 
+- `ON UPDATE CURRENT_TIMESTAMP` does not exist in Postgres, so each such column gets a trigger. One difference from
+  MySQL: writing the column's current value back together with another change still updates the date.
+
+On a MySQL store the module does nothing: connection, locks and queries stay Magento's own.
+
 To run the module on a Magento version without these core changes, use the patches in the
 [standalone repository](https://github.com/Genaker/postgento).
 

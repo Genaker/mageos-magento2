@@ -64,6 +64,9 @@ jobs:
           --admin-firstname=Admin --admin-lastname=User
           --search-engine=opensearch --opensearch-host=127.0.0.1 --opensearch-port=9200
 
+      - name: Schema has nothing left to upgrade
+        run: bin/magento setup:db:status
+
       - name: Storefront smoke test
         run: php app/code/Morozov/PgCompat/Test/Smoke/storefront.php
 
