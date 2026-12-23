@@ -36,6 +36,17 @@ class SchemaComparisonTest extends TestCase
         ));
     }
 
+    public function testMissingOnUpdateIsFound(): void
+    {
+        $table = $this->table();
+        $column = static fn (?string $onUpdate) =>
+            new Timestamp('at', 'timestamp', $table, 'CURRENT_TIMESTAMP', false, $onUpdate);
+
+        $this->assertFalse(
+            $this->comparator('postgresql')->compare($column('CURRENT_TIMESTAMP'), $column(null))
+        );
+    }
+
     public function testRealChangesAreStillFound(): void
     {
         $table = $this->table();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Morozov\PgCompat\DB\Connection;
 
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Morozov\PgCompat\DB\Dialect\OnUpdateTimestamp;
 use Morozov\PgCompat\DB\Dialect\UpsertBuilder;
 
 /**
@@ -30,6 +31,10 @@ class QueryRewriter
         return $this->rewriteOnDuplicateKey($sql, $adapter);
     }
 
+    /**
+     * Triggers that stand in for ON UPDATE CURRENT_TIMESTAMP are not listed: in MySQL they are a column
+     * attribute, and core would otherwise treat them as leftover Mview triggers.
+     */
     private function rewriteMysqlShow(string $sql, AdapterInterface $adapter): string
     {
         if (preg_match('/^\s*SHOW TABLES\s*$/i', $sql)) {
@@ -45,12 +50,14 @@ class QueryRewriter
                 JOIN pg_class c ON c.oid = t.tgrelid
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 JOIN pg_proc p ON p.oid = t.tgfoid
-                WHERE NOT t.tgisinternal AND n.nspname = \'public\'';
+                WHERE NOT t.tgisinternal AND n.nspname = \'public\'
+                    AND p.proname <> ' . $adapter->quote(OnUpdateTimestamp::FUNCTION_NAME);
         }
         if (preg_match("/SHOW TRIGGERS LIKE ['\"]([^'\"]+)['\"]/i", $sql, $m)) {
             return 'SELECT t.tgname AS "Trigger", c.relname AS "Table"
-                FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
-                WHERE NOT t.tgisinternal AND c.relname LIKE ' . $adapter->quote($m[1]);
+                FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_proc p ON p.oid = t.tgfoid
+                WHERE NOT t.tgisinternal AND c.relname LIKE ' . $adapter->quote($m[1]) . '
+                    AND p.proname <> ' . $adapter->quote(OnUpdateTimestamp::FUNCTION_NAME);
         }
         if (preg_match('/SHOW CREATE TABLE\s+(\S+)/i', $sql, $m)) {
             $table = trim($m[1], ';"\'`');

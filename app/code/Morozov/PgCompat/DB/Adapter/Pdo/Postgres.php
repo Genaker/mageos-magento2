@@ -31,6 +31,7 @@ use Morozov\PgCompat\DB\Connection\IdentitySynchronizer;
 use Morozov\PgCompat\DB\Connection\QueryRewriter;
 use Morozov\PgCompat\DB\Dialect\ColumnDefinitionBuilder;
 use Morozov\PgCompat\DB\Dialect\NameResolver;
+use Morozov\PgCompat\DB\Dialect\OnUpdateTimestamp;
 use Morozov\PgCompat\DB\Dialect\PgIdentifier;
 use Morozov\PgCompat\DB\Dialect\SelectWriteSql;
 use Morozov\PgCompat\DB\Dialect\SqlExpressions;
@@ -306,6 +307,11 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
                 continue;
             }
             $this->_connection->exec(sprintf('CREATE INDEX %s ON %s (%s)', $name, $toIdent, $quotedCols));
+        }
+        foreach ($this->fetchCol(OnUpdateTimestamp::columnsQuery($from)) as $column) {
+            foreach (OnUpdateTimestamp::createStatements($to, $column) as $sql) {
+                $this->_connection->exec($sql);
+            }
         }
         $this->resetDdlCache($to);
     }
@@ -607,6 +613,9 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
         foreach ($built['deferred'] as $indexSql) {
             $this->query($indexSql);
         }
+        foreach ($table->getColumns() as $column) {
+            $this->addOnUpdateTimestamp($table->getName(), $column['COLUMN_NAME'], $column);
+        }
         $this->resetDdlCache($table->getName(), $table->getSchema());
         return $result;
     }
@@ -744,6 +753,7 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
             return true;
         }
         $primaryKeySql = '';
+        $options = is_array($definition) ? $definition : [];
         if (is_array($definition)) {
             $definition = array_change_key_case($definition, CASE_UPPER);
             if (empty($definition['COMMENT'])) {
@@ -761,6 +771,7 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
             $definition,
             $primaryKeySql
         ));
+        $this->addOnUpdateTimestamp($this->_getTableName($tableName, $schemaName), $columnName, $options);
         $this->resetDdlCache($tableName, $schemaName);
         return $result;
     }
@@ -785,6 +796,7 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
                 $this->getSchemaListener()->dropIndex($tableName, $idxData['KEY_NAME'], 'index');
             }
         }
+        $this->dropOnUpdateTimestamp($this->_getTableName($tableName, $schemaName), $columnName);
         $alterDrop[] = 'DROP COLUMN ' . $this->quoteIdentifier($columnName);
         $result = $this->query(sprintf(
             'ALTER TABLE %s %s',
@@ -819,6 +831,8 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
         }
         $table = $this->quoteIdentifier($this->_getTableName($tableName, $schemaName));
 
+        // As in MySQL, the new definition alone decides whether the column keeps ON UPDATE.
+        $this->dropOnUpdateTimestamp($this->_getTableName($tableName, $schemaName), $oldColumnName);
         if ($oldColumnName !== $newColumnName) {
             $this->query(sprintf(
                 'ALTER TABLE %s RENAME COLUMN %s TO %s',
@@ -836,12 +850,34 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
                 $this->quoteIdentifier($newColumnName),
                 $this->translateRawTypeString($definition)
             ));
+        if (is_array($definition)) {
+            $this->addOnUpdateTimestamp(
+                $this->_getTableName($tableName, $schemaName),
+                $newColumnName,
+                $definition
+            );
+        }
 
         if ($flushData) {
             $this->showTableStatus($tableName, $schemaName);
         }
         $this->resetDdlCache($tableName, $schemaName);
         return $result;
+    }
+
+    private function addOnUpdateTimestamp(string $tableName, string $columnName, array $options): void
+    {
+        if (!$this->columnBuilder->isUpdatedAutomatically(array_change_key_case($options, CASE_UPPER))) {
+            return;
+        }
+        foreach (OnUpdateTimestamp::createStatements($tableName, $columnName) as $sql) {
+            $this->query($sql);
+        }
+    }
+
+    private function dropOnUpdateTimestamp(string $tableName, string $columnName): void
+    {
+        $this->query(OnUpdateTimestamp::dropStatement($tableName, $columnName));
     }
 
     private function changeColumnAttributes(string $quotedTable, string $columnName, array $options)
@@ -870,7 +906,12 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
         }
 
         $hasDefault = array_key_exists('DEFAULT', $options) && $options['DEFAULT'] !== false;
-        if ($hasDefault) {
+        if ($pgType === 'timestamp') {
+            $defaultClause = ltrim($this->columnBuilder->timestampDefault(
+                $hasDefault ? $options['DEFAULT'] : null,
+                $nullable
+            ));
+        } elseif ($hasDefault) {
             $defaultClause = ltrim($this->columnBuilder->explicitDefault($options['DEFAULT']));
         } elseif (!$nullable) {
             $defaultClause = ltrim($this->columnBuilder->implicitNotNullDefault($pgType));
@@ -890,6 +931,7 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
             throw new \Zend_Db_Exception(sprintf('Column "%s" does not exist in table "%s".', $columnName, $tableName));
         }
         $table = $this->quoteIdentifier($this->_getTableName($tableName, $schemaName));
+        $this->dropOnUpdateTimestamp($this->_getTableName($tableName, $schemaName), $columnName);
         $result = is_array($definition)
             ? $this->changeColumnAttributes($table, $columnName, $definition)
             : $this->query(sprintf(
@@ -898,6 +940,9 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
                 $this->quoteIdentifier($columnName),
                 $this->translateRawTypeString($definition)
             ));
+        if (is_array($definition)) {
+            $this->addOnUpdateTimestamp($this->_getTableName($tableName, $schemaName), $columnName, $definition);
+        }
         if ($flushData) {
             $this->showTableStatus($tableName, $schemaName);
         }

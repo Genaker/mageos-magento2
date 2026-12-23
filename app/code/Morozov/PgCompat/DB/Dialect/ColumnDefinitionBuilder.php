@@ -72,7 +72,22 @@ class ColumnDefinitionBuilder
         return $sql;
     }
 
-    private function timestampDefault($default, bool $nullable): string
+    /**
+     * Whether the column asks MySQL for ON UPDATE CURRENT_TIMESTAMP. Expects upper-cased options.
+     */
+    public function isUpdatedAutomatically(array $options): bool
+    {
+        return in_array(
+            $options['DEFAULT'] ?? null,
+            [Table::TIMESTAMP_UPDATE, Table::TIMESTAMP_INIT_UPDATE],
+            true
+        );
+    }
+
+    /**
+     * Public for the same reason as {@see explicitDefault()}.
+     */
+    public function timestampDefault($default, bool $nullable): string
     {
         return match (true) {
             $default === null && $nullable => ' DEFAULT NULL',

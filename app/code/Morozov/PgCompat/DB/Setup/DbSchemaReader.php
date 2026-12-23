@@ -9,6 +9,7 @@ use Magento\Framework\DB\Sql\Expression;
 use Magento\Framework\Setup\Declaration\Schema\Db\DbSchemaReaderInterface;
 use Magento\Framework\Setup\Declaration\Schema\Db\DefinitionAggregator;
 use Magento\Framework\Setup\Declaration\Schema\Dto\Constraint;
+use Morozov\PgCompat\DB\Dialect\OnUpdateTimestamp;
 use Morozov\PgCompat\DB\Dialect\TypeMapper;
 
 class DbSchemaReader implements DbSchemaReaderInterface
@@ -55,9 +56,13 @@ class DbSchemaReader implements DbSchemaReaderInterface
               AND n.nspname = {$adapter->quote($schema)}
             ORDER BY a.attnum
         ";
+        $updatedAutomatically = $adapter->fetchCol(OnUpdateTimestamp::columnsQuery($tableName));
         $columns = [];
         foreach ($adapter->fetchAll($sql) as $row) {
             $mapped = $this->mapColumn($row);
+            if (in_array($row['name'], $updatedAutomatically, true)) {
+                $mapped['extra'] = 'on update CURRENT_TIMESTAMP';
+            }
             $column = $this->definitionAggregator->fromDefinition($mapped);
             $columns[$column['name']] = $column;
         }

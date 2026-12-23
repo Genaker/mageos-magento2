@@ -11,7 +11,7 @@ use Morozov\PgCompat\DB\Dialect\TypeMapper;
  * Describes a declared or existing column by what Postgres actually stores.
  *
  * Several MySQL types share one Postgres type (int unsigned and bigint, datetime and timestamp), and display width,
- * charset, engine and ON UPDATE do not exist there. Two columns with the same signature need no ALTER TABLE.
+ * charset and engine do not exist there. Two columns with the same signature need no ALTER TABLE.
  */
 class ColumnSignature
 {
@@ -31,6 +31,7 @@ class ColumnSignature
             'type' => $type,
             'nullable' => $nullable,
             'identity' => $identity,
+            'on_update' => (bool) ($params['onUpdate'] ?? false),
             'default' => $identity ? null : $this->defaultValue($params['default'] ?? null, $type, $nullable),
         ];
     }
