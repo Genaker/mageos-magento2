@@ -7,6 +7,7 @@
 namespace Magento\Setup\Validator;
 
 use Magento\Framework\Config\ConfigOptionsListConstants;
+use Magento\Framework\Setup\ConnectionAdapterRegistrar;
 use Magento\Setup\Model\Installer;
 use Magento\Setup\Module\ConnectionFactory;
 
@@ -101,6 +102,20 @@ class DbValidator
         $driverOptions = [],
         $engine = null
     ) {
+        if (ConnectionAdapterRegistrar::get((string)$engine)) {
+            return $this->checkRegisteredEngineConnection(
+                [
+                    ConfigOptionsListConstants::KEY_NAME => $dbName,
+                    ConfigOptionsListConstants::KEY_HOST => $dbHost,
+                    ConfigOptionsListConstants::KEY_USER => $dbUser,
+                    ConfigOptionsListConstants::KEY_PASSWORD => $dbPass,
+                    ConfigOptionsListConstants::KEY_ACTIVE => true,
+                    ConfigOptionsListConstants::KEY_DRIVER_OPTIONS => $driverOptions,
+                    ConfigOptionsListConstants::KEY_ENGINE => $engine,
+                ]
+            );
+        }
+
         // establish connection to information_schema view to retrieve information about user and table privileges
         $connectionConfig = [
             ConfigOptionsListConstants::KEY_NAME => 'information_schema',
@@ -133,6 +148,25 @@ class DbValidator
         }
 
         return $this->checkDatabaseName($connection, $dbName) && $this->checkDatabasePrivileges($connection, $dbName);
+    }
+
+    /**
+     * Checks that a database served by a module's own adapter can be reached
+     *
+     * The version and privilege checks below read MySQL system tables, so they do not apply here.
+     *
+     * @param array $connectionConfig
+     * @return bool
+     * @throws \Magento\Setup\Exception
+     */
+    private function checkRegisteredEngineConnection(array $connectionConfig): bool
+    {
+        try {
+            $this->connectionFactory->create($connectionConfig)->fetchOne('SELECT 1');
+        } catch (\Exception $e) {
+            throw new \Magento\Setup\Exception('Database connection failure: ' . $e->getMessage(), 0, $e);
+        }
+        return true;
     }
 
     /**
