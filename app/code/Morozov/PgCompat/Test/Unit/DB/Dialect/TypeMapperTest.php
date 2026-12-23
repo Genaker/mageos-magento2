@@ -75,7 +75,7 @@ class TypeMapperTest extends TestCase
             'double precision' => ['float8', 'double precision', ['double', 'double']],
             'varchar with length' => ['varchar', 'character varying(255)', ['varchar', 'varchar(255)']],
             'varchar without length' => ['varchar', 'character varying', ['text', 'text']],
-            'citext behaves like varchar' => ['citext', 'citext', ['text', 'text']],
+            'citext behaves like varchar' => ['citext', 'citext', ['varchar', 'varchar(64)']],
             'text' => ['text', 'text', ['text', 'text']],
             'timestamp' => ['timestamp', 'timestamp without time zone', ['timestamp', 'timestamp']],
             'timestamptz' => ['timestamptz', 'timestamp with time zone', ['timestamp', 'timestamp']],
@@ -167,5 +167,13 @@ class TypeMapperTest extends TestCase
             'json' => ['JSON', 'jsonb'],
             'boolean' => ['BOOLEAN', 'smallint'],
         ];
+    }
+
+    public function testTextSizeUnitsAreNotReadAsShortLengths(): void
+    {
+        $mapper = new TypeMapper();
+        $this->assertSame('text', $mapper->toPostgres(Table::TYPE_TEXT, ['LENGTH' => '16M']));
+        $this->assertSame('text', $mapper->toPostgres(Table::TYPE_TEXT, ['LENGTH' => '64k']));
+        $this->assertSame('varchar(64)', $mapper->toPostgres(Table::TYPE_TEXT, ['LENGTH' => 64]));
     }
 }

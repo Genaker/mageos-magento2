@@ -3,8 +3,6 @@
         xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
     <preference for="Magento\Framework\App\ResourceConnection\ConnectionAdapterInterface"
                 type="Morozov\PgCompat\DB\ConnectionAdapter"/>
-    <preference for="Magento\Framework\DB\Adapter\Pdo\Mysql"
-                type="Morozov\PgCompat\DB\Adapter\Pdo\MysqlCompat"/>
     <preference for="Magento\Framework\DB\Platform\Quote" type="Morozov\PgCompat\DB\PostgresQuote"/>
     <preference for="Magento\Framework\Setup\Declaration\Schema\Db\DbSchemaWriterInterface"
                 type="Morozov\PgCompat\DB\Setup\DelegatingDbSchemaWriter"/>
@@ -14,6 +12,8 @@
                 type="Morozov\PgCompat\DB\Setup\DefinitionAggregator"/>
     <preference for="Magento\Framework\DB\Adapter\SqlVersionProvider"
                 type="Morozov\PgCompat\DB\SqlVersionProvider"/>
+    <preference for="Magento\Framework\Setup\Declaration\Schema\Comparator"
+                type="Morozov\PgCompat\DB\Setup\Comparator"/>
     <preference for="Magento\Framework\DB\Ddl\Sequence" type="Morozov\PgCompat\DB\Ddl\Sequence"/>
     <preference for="Magento\SalesSequence\Model\Sequence" type="Morozov\PgCompat\DB\Model\Sequence"/>
     <preference for="Magento\Framework\Lock\Backend\Database" type="Magento\Framework\Lock\Backend\Cache"/>
@@ -180,6 +180,10 @@
                 <item name="reference" xsi:type="object">Magento\Framework\Setup\Declaration\Schema\Db\MySQL\Definition\Constraints\ForeignKey</item>
             </argument>
         </arguments>
+    </type>
+
+    <type name="Magento\Framework\Setup\Declaration\Schema\Diff\TableDiff">
+        <plugin name="pgcompat_declared_names" type="Morozov\PgCompat\Compat\Setup\UseDeclaredNames"/>
     </type>
 
     <!-- MySQL-only session settings that have no Postgres equivalent. -->

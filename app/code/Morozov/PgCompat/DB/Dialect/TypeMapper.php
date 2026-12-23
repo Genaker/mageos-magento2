@@ -69,8 +69,23 @@ class TypeMapper
 
     private function textOrVarchar(array $options): string
     {
-        $length = empty($options['LENGTH']) ? Table::DEFAULT_TEXT_SIZE : (int) $options['LENGTH'];
+        $length = $this->textSize($options['LENGTH'] ?? null);
         return $length <= 255 ? sprintf('varchar(%d)', $length) : 'text';
+    }
+
+    /**
+     * Table definitions may give a text size with a unit, such as "64k" or "16M".
+     */
+    private function textSize(mixed $size): int
+    {
+        $size = trim((string) $size);
+        $unit = match (strtolower(substr($size, -1))) {
+            'k' => 1024,
+            'm' => 1024 ** 2,
+            'g' => 1024 ** 3,
+            default => 1,
+        };
+        return (int) $size * $unit ?: Table::DEFAULT_TEXT_SIZE;
     }
 
     /**
@@ -90,7 +105,9 @@ class TypeMapper
             $pgType === 'numeric', $pgType === 'decimal' => $this->reverseNumeric($completeType),
             $pgType === 'float4', $pgType === 'real' => ['float', 'float'],
             $pgType === 'float8', $pgType === 'double precision' => ['double', 'double'],
-            $pgType === 'varchar', $pgType === 'bpchar', $pgType === 'citext' => $this->reverseVarchar($completeType),
+            // citext has no length; the module uses it only for catalog_product_entity.sku, varchar(64) in db_schema.xml.
+            $pgType === 'citext' => ['varchar', 'varchar(64)'],
+            $pgType === 'varchar', $pgType === 'bpchar' => $this->reverseVarchar($completeType),
             $pgType === 'text' => ['text', 'text'],
             $pgType === 'timestamp', $pgType === 'timestamptz' => ['timestamp', 'timestamp'],
             $pgType === 'date' => ['date', 'date'],

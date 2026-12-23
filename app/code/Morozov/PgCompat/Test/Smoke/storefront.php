@@ -69,7 +69,7 @@ $address = ['firstname' => 'A', 'lastname' => 'B', 'street' => 'Street 1', 'city
     'region_id' => 57, 'postcode' => '78701', 'telephone' => '5555555555', 'email' => "smoke-$suffix@example.com"];
 $quote->getBillingAddress()->addData($address);
 $quote->getShippingAddress()->addData($address)->setCollectShippingRates(true)->setShippingMethod('flatrate_flatrate');
-$quote->getPayment()->importData(['method' => 'checkmo']);
+$quote->getPayment()->setQuote($quote)->setMethod('checkmo');
 $quote->collectTotals();
 $om->get(\Magento\Quote\Api\CartRepositoryInterface::class)->save($quote);
 $order = $om->get(\Magento\Quote\Api\CartManagementInterface::class)->submit($quote);

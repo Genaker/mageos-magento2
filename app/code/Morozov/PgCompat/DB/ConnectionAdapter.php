@@ -11,8 +11,7 @@ use Magento\Framework\ObjectManagerInterface;
 
 /**
  * Picks the resource-connection wrapper from env.php: Postgres when engine is
- * postgresql/postgres/pgsql, MySQL when engine is mysql (Magento Type\Db\Pdo\Mysql
- * → MysqlCompat so patched core can call getFieldSql / getGroupConcatSql / …).
+ * postgresql/postgres/pgsql, MySQL when engine is mysql (Magento Type\Db\Pdo\Mysql).
  */
 class ConnectionAdapter implements ConnectionAdapterInterface
 {

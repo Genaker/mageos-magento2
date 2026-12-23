@@ -57,8 +57,9 @@ class QueryRewriter
             return 'SELECT ' . $adapter->quote($table) . ' AS "Table", '
                 . $adapter->quote('CREATE TABLE ' . $table) . ' AS "Create Table"';
         }
-        if (preg_match('/SHOW CREATE TRIGGER\s+\S+/i', $sql)) {
-            return 'SELECT \'SELECT 1\' AS "SQL Original Statement"';
+        if (preg_match('/SHOW CREATE TRIGGER\s+(\S+)/i', $sql, $m)) {
+            return 'SELECT pg_get_triggerdef(t.oid) AS "SQL Original Statement"
+                FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgname = ' . $adapter->quote(trim($m[1], ';"\'`'));
         }
         if (preg_match('/^\s*DROP TRIGGER IF EXISTS\s+("?[A-Za-z0-9_]+"?)\s*$/i', $sql, $m)) {
             $name = trim($m[1], '"');

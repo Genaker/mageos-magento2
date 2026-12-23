@@ -157,11 +157,12 @@ class DbSchemaReader implements DbSchemaReaderInterface
             JOIN pg_namespace n ON n.oid = t.relnamespace
             JOIN pg_index ix ON t.oid = ix.indrelid
             JOIN pg_class i ON i.oid = ix.indexrelid
-            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY (ix.indkey)
+            JOIN LATERAL unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord) ON true
+            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
             WHERE t.relkind = 'r'
               AND t.relname = {$adapter->quote($tableName)}
               AND n.nspname = {$adapter->quote($schema)}
-            ORDER BY i.relname, a.attnum
+            ORDER BY i.relname, k.ord
         ";
         $rows = [];
         foreach ($adapter->fetchAll($sql) as $row) {

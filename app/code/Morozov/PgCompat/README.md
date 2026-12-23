@@ -14,102 +14,19 @@ Magento treats the database as a dumb InnoDB store plus a separate OpenSearch cl
 
 MySQL stays supported so existing shops don’t break. Postgres is the reason this module exists.
 
-## Core PRs (required for Magento SQL)
+## How it works with core
 
-Portable SQL does **not** belong in this module long-term. It is a core change. The same change set is open on both distributions:
+This branch already contains the portable SQL the module needs, so there are no patch files to apply:
 
-- **Mage-OS:** https://github.com/mage-os/mageos-magento2/pull/321
-- **Magento Open Source:** https://github.com/magento/magento2/pull/41129
+- Core call sites use `AdapterInterface` methods and `SqlDialectInterface` instead of MySQL-only SQL. `Pdo\Mysql` and
+  `DB\Adapter\Pdo\Postgres` both implement the dialect interface.
+- `registration.php` registers the Postgres connection with `ConnectionAdapterRegistrar`, so `setup:install` can use it
+  before module configuration is loaded.
+- MySQL-only session settings (`max_heap_table_size`, `max_allowed_packet`, `UNIQUE_CHECKS`) are skipped on Postgres by
+  plugins under `Compat/` and by the adapter.
 
-Those PRs add `AdapterInterface` helpers (`getGroupConcatSql`, `getFieldSql`, `castToText`, `castToNumeric`, `createTableLike`, `createTemporaryTableFromSelect`) and replace MySQL-only SQL at Magento call sites (`IFNULL`, backticks, `GROUP_CONCAT`, `FIELD()`, `UNION` casts, `ON DUPLICATE KEY` text, `UPDATE … LIMIT`, and so on). Magento `2.4-develop` already differs from Mage-OS in a few files; the Magento PR keeps Adobe’s versions of those files.
-
-### After a core PR is merged
-
-On **Mage-OS** or **Magento Open Source** (any tree that contains those commits):
-
-- **Do not apply** the Magento SQL patches under `patches/` that only rewrite core call sites.
-- Core already exposes the dialect helpers; this module only needs to implement them on the Postgres adapter (`DB\Adapter\Pdo\Postgres`).
-- `MysqlCompat` is unnecessary once `Pdo\Mysql` has those methods — you can drop the `Pdo\Mysql` preference in `etc/di.xml`.
-
-You still install **this module** for the Postgres driver, declarative schema, installer `ConnectionFactory`, sequence `RETURNING` / `IDENTITY`, and related setup. A few installer/session patches listed below still apply.
-
-### Until those PRs are merged
-
-On **raw Magento Open Source** and current Mage-OS `main`, you **must** apply the diffs in `patches/` (or check out a PR branch). Those files are the same call-site changes as Mage-OS #321 / Magento #41129. `MysqlCompat` implements the new adapter methods so MySQL still works with those patches applied.
-
-## Using the patches (raw Magento, Mage-OS, Adobe)
-
-Patches are unified diffs against the **Magento 2 git tree** (`app/code/Magento/...`, `lib/internal/Magento/Framework/...`, `setup/src/...`) — the layout of [magento/magento2](https://github.com/magento/magento2) and [mage-os/mageos-magento2](https://github.com/mage-os/mageos-magento2). They are **not** written for split Composer packages (`vendor/magento/module-catalog/...`) unless you remap paths.
-
-### 1. Git Magento / Mage-OS clone (recommended today)
-
-From the Magento root, after this module is in `vendor/genaker/module-postgento` or `app/code/Morozov/PgCompat`:
-
-```bash
-# example: module in vendor
-PATCHDIR=vendor/genaker/module-postgento/patches
-for p in "$PATCHDIR"/*.patch; do
-  patch -p1 --forward --no-backup-if-mismatch < "$p" || echo "FAIL $p"
-done
-```
-
-Or register them with [`cweagans/composer-patches`](https://github.com/cweagans/composer-patches) on the metapackage name your root `composer.json` uses (`magento/magento2ce` or `mage-os/magento2ce`):
-
-```json
-{
-  "require": {
-    "cweagans/composer-patches": "^1.7"
-  },
-  "config": {
-    "allow-plugins": {
-      "cweagans/composer-patches": true
-    }
-  },
-  "extra": {
-    "composer-exit-on-patch-failure": true,
-    "patches": {
-      "magento/magento2ce": {
-        "Postgento: Select AdapterInterface typehint": "vendor/genaker/module-postgento/patches/select-adapterinterface-typehint.patch",
-        "Postgento: IFNULL eraser": "vendor/genaker/module-postgento/patches/ifnull-eraser-getifnullsql.patch"
-      }
-    }
-  }
-}
-```
-
-List **every** file in `patches/` the same way (one extra.patches entry per file). `composer install` / `composer update` applies them. Sample data uses a different package key:
-
-```json
-"magento/module-catalog-sample-data": {
-  "Postgento: skip options before attribute id": "vendor/genaker/module-postgento/patches/sampledata-empty-attribute-id.patch"
-}
-```
-
-### 2. Composer Magento (`magento/project-community-edition`)
-
-`composer create-project magento/project-community-edition` installs **split packages**. These patch files will not apply as-is (`app/code/Magento/Catalog/...` vs `vendor/magento/module-catalog/...`). Options:
-
-- Develop against a **git** Magento/Mage-OS checkout (above), or
-- Wait for Mage-OS #321 or Magento #41129 (then you only need the **module-only** patches, still git-path), or
-- Re-root each hunk onto `vendor/magento/module-*` / `vendor/magento/framework` / `vendor/magento/framework-setup` yourself.
-
-### 3. After a core PR is in your tree — keep only module patches
-
-Skip the SQL call-site patches (IFNULL, GROUP_CONCAT, backticks, UNION casts, FIELD(), temp table, etc.). Still apply patches that talk to this module / Postgres setup:
-
-| Patch | Why it stays |
-|---|---|
-| `connectionfactory-postgres.patch` | Setup CLI opens `pdo_pgsql` |
-| `installer-cleanup-schema.patch` | `--cleanup-database` → `DROP SCHEMA public` |
-| `sequence-ddl-identity.patch` | Sales sequence `IDENTITY` vs `AUTO_INCREMENT` |
-| `setup-pass-db-engine.patch` | Pass `--db-engine` into DB validator |
-| `batchsizemanagement-noop.patch` | No `max_heap_table_size` on Postgres |
-| `maxheaptablesizeprocessor-noop.patch` | Same |
-| `unique-checks-operations-executor.patch` | No `UNIQUE_CHECKS` on Postgres |
-| `show-variables-importexport-max-packet.patch` | No `max_allowed_packet` |
-| `show-variables-fixture-autoincrement.patch` | No `auto_increment_increment` |
-
-If a hunk is already in core (e.g. Mage-OS or Magento merged `setup-pass-db-engine`), skip that file.
+To run the module on a Magento version without these core changes, use the patches in the
+[standalone repository](https://github.com/Genaker/postgento).
 
 ## Install
 
@@ -157,7 +74,7 @@ Failed Postgres statements: `var/log/sqltopostgres.log`.
 ## Architecture (short)
 
 - `postgresql` / `postgres` / `pgsql` → `DB\Postgres` → `DB\Adapter\Pdo\Postgres` (`Zend_Db_Adapter_Pdo_Pgsql`). Does not extend Magento’s MySQL adapter.
-- `mysql` → Magento `Pdo\Mysql` (or `MysqlCompat` until a core PR lands).
+- `mysql` → Magento's own `Pdo\Mysql`; the module does not replace it.
 
 ## Tests
 
