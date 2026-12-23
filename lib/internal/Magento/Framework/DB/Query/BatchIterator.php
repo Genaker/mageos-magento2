@@ -174,8 +174,7 @@ class BatchIterator implements BatchIteratorInterface
             ]
         );
         $row = $this->connection->fetchRow($wrapperSelect);
-        // Empty batch: MAX() is NULL; keep the previous minValue.
-        $this->minValue = $row['max'] ?? $this->minValue;
+        $this->minValue = $row['max'];
         return (int)$row['cnt'];
     }
 

@@ -312,7 +312,16 @@ class ScopeOverriddenValueTest extends TestCase
         $selectMock = $this->createMock(Select::class);
 
         $connectionMock->method('select')->willReturn($selectMock);
-        $selectMock->method('from')->willReturnSelf();
+        $connectionMock->method('castToText')->willReturnCallback(static fn ($expression) => $expression);
+        $selectMock->expects($this->atLeastOnce())
+            ->method('from')
+            ->with(
+                $this->anything(),
+                $this->callback(static function ($columns): bool {
+                    return is_array($columns) && ($columns['value'] ?? null) === 't.value';
+                })
+            )
+            ->willReturnSelf();
         $selectMock->method('join')->willReturnSelf();
         $selectMock->method('where')->willReturnSelf();
 
