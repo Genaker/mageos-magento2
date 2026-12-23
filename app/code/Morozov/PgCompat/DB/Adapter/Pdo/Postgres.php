@@ -1189,6 +1189,10 @@ class Postgres extends \Zend_Db_Adapter_Pdo_Pgsql implements AdapterInterface, S
         $describe = $this->describeTable($this->bareTableName($table));
         $bind = $this->bindCoercer->coerce($describe, $bind);
         $bind = $this->bindCoercer->omitNullIdentity($describe, $bind);
+        if (!$bind) {
+            // MySQL accepts "INSERT INTO t () VALUES ()"; order number sequences rely on it.
+            return $this->query('INSERT INTO ' . $this->quoteIdentifier($table, true) . ' DEFAULT VALUES')->rowCount();
+        }
         return parent::insert($table, $bind);
     }
 

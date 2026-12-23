@@ -194,6 +194,17 @@ class PostgresAdapterTest extends TestCase
         $this->assertSame(1, $adapter->insertOnDuplicate('t', ['entity_id' => 1, 'sku' => 'sku'], ['sku']));
     }
 
+    public function testInsertWithoutValuesUsesDefaults(): void
+    {
+        $adapter = $this->adapter(onlyMethods: ['query', 'describeTable']);
+        $adapter->method('describeTable')->willReturn([]);
+        $statement = $this->createMock(\Zend_Db_Statement_Interface::class);
+        $statement->method('rowCount')->willReturn(1);
+        $adapter->expects($this->once())->method('query')
+            ->with('INSERT INTO "sequence_order_1" DEFAULT VALUES')->willReturn($statement);
+        $this->assertSame(1, $adapter->insert('sequence_order_1', []));
+    }
+
     public function testTransactionsNestOnSinglePdoBegin(): void
     {
         $this->pdo->expects($this->once())->method('beginTransaction');

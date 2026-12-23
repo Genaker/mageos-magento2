@@ -7,11 +7,13 @@ namespace Morozov\PgCompat\Compat\CatalogInventory;
 use Magento\Catalog\Model\ResourceModel\Product\Indexer\Price\IndexTableStructure;
 use Magento\Catalog\Model\ResourceModel\Product\Indexer\Price\PriceModifierInterface;
 use Magento\CatalogInventory\Api\StockConfigurationInterface;
+use Magento\CatalogInventory\Model\Indexer\ProductPriceIndexFilter;
 use Magento\CatalogInventory\Model\ResourceModel\Stock\Item;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\DB\Query\BatchIteratorInterface;
 use Magento\Framework\DB\Query\Generator;
+use Morozov\PgCompat\DB\Adapter\PostgresAdapterInterface;
 
 /**
  * Fixes: app/code/Magento/CatalogInventory/Model/Indexer/ProductPriceIndexFilter.php,
@@ -44,6 +46,7 @@ class GroupBySafeProductPriceIndexFilter implements PriceModifierInterface
     public function __construct(
         StockConfigurationInterface $stockConfiguration,
         Item $stockItem,
+        private readonly ProductPriceIndexFilter $original,
         ?ResourceConnection $resourceConnection = null,
         $connectionName = 'indexer',
         ?Generator $batchQueryGenerator = null,
@@ -59,11 +62,15 @@ class GroupBySafeProductPriceIndexFilter implements PriceModifierInterface
 
     public function modifyPrice(IndexTableStructure $priceTable, array $entityIds = []): void
     {
+        $connection = $this->resourceConnection->getConnection($this->connectionName);
+        if (!$connection instanceof PostgresAdapterInterface) {
+            $this->original->modifyPrice($priceTable, $entityIds);
+            return;
+        }
         if ($this->stockConfiguration->isShowOutOfStock()) {
             return;
         }
 
-        $connection = $this->resourceConnection->getConnection($this->connectionName);
         $select = $connection->select();
 
         $select->from(

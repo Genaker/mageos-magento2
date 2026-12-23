@@ -29,8 +29,12 @@ class IdentitySynchronizer
             if (empty($info['IDENTITY']) || !$columnMentioned) {
                 continue;
             }
+            // Only ever move the sequence forward: another transaction may already have taken higher
+            // numbers that are not visible here yet.
             $connection->exec(sprintf(
-                'SELECT setval(pg_get_serial_sequence(%s, %s), GREATEST(COALESCE((SELECT MAX(%s) FROM %s), 1), 1))',
+                'SELECT setval(s.name, m.id) FROM (SELECT CAST(pg_get_serial_sequence(%s, %s) AS regclass) AS name) s,'
+                    . ' (SELECT MAX(%s) AS id FROM %s) m'
+                    . ' WHERE m.id > COALESCE(pg_sequence_last_value(s.name), 0)',
                 $adapter->quote($table),
                 $adapter->quote($column),
                 $adapter->quoteIdentifier($column),

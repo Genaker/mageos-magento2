@@ -3,6 +3,7 @@
 namespace Morozov\PgCompat\Compat\AsynchronousOperations\Model\BulkStatus;
 
 use Magento\AsynchronousOperations\Api\Data\BulkSummaryInterface;
+use Morozov\PgCompat\DB\EngineResolver;
 
 /**
  * Fixes: app/code/Magento/AsynchronousOperations/Model/BulkStatus/CalculatedStatusSql.php,
@@ -19,8 +20,15 @@ use Magento\AsynchronousOperations\Api\Data\BulkSummaryInterface;
  */
 class CalculatedStatusSql extends \Magento\AsynchronousOperations\Model\BulkStatus\CalculatedStatusSql
 {
+    public function __construct(private readonly EngineResolver $engineResolver)
+    {
+    }
+
     public function get($operationTableName)
     {
+        if (!$this->engineResolver->isPostgres()) {
+            return parent::get($operationTableName);
+        }
         return new \Zend_Db_Expr(
             '(CASE WHEN
                 (SELECT count(*)

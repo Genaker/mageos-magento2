@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Morozov\PgCompat\Compat\CatalogInventory;
 
 use Magento\CatalogInventory\Model\Configuration;
+use Magento\CatalogInventory\Model\ResourceModel\Indexer\Stock\StatusExpression\DefaultExpression;
 use Magento\CatalogInventory\Model\ResourceModel\Indexer\Stock\StatusExpression\ExpressionInterface;
 use Magento\Framework\App\Config\ScopeConfigInterface;
 use Magento\Framework\DB\Adapter\AdapterInterface;
 use Magento\Store\Model\ScopeInterface;
+use Morozov\PgCompat\DB\Adapter\PostgresAdapterInterface;
 use Zend_Db_Expr;
 
 /**
@@ -36,12 +38,17 @@ use Zend_Db_Expr;
  */
 class GroupBySafeDefaultExpression implements ExpressionInterface
 {
-    public function __construct(private readonly ScopeConfigInterface $scopeConfig)
-    {
+    public function __construct(
+        private readonly ScopeConfigInterface $scopeConfig,
+        private readonly DefaultExpression $original
+    ) {
     }
 
     public function getExpression(AdapterInterface $connection, bool $isAggregate): Zend_Db_Expr
     {
+        if (!$connection instanceof PostgresAdapterInterface) {
+            return $this->original->getExpression($connection, $isAggregate);
+        }
         $isManageStock = $this->scopeConfig->isSetFlag(
             Configuration::XML_PATH_MANAGE_STOCK,
             ScopeInterface::SCOPE_STORE
