@@ -1,0 +1,92 @@
+name: Selected integration tests
+run-name: Core methods branch and plain main, side by side
+on:
+  push:
+    branches: ["ci-selected-tests"]
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: ${{ matrix.code.name }} / ${{ matrix.part.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        code:
+          - { name: branch, sha: dab53676ebf6bfe2c0be6dcd4ea17a9c88e7d766 }
+          - { name: main, sha: fb6b4cf2bc6c1cf26a06f8c9d88166fd0dc3b1cf }
+        part:
+          - { name: eav-rules, dirs: "Eav Rule CatalogRule CatalogRuleConfigurable" }
+          - { name: catalogsearch, dirs: "CatalogSearch AdvancedSearch Search" }
+          - { name: elasticsearch, dirs: "Elasticsearch OpenSearch AsynchronousOperations CatalogWidget LayeredNavigation" }
+          - { name: setup, dirs: "Setup" }
+          - { name: framework, dirs: "Framework" }
+          - { name: catalog-model, dirs: "Catalog/Model" }
+          - { name: catalog-other, dirs: "Catalog/Block Catalog/Console Catalog/Cron Catalog/DbSchemaTest.php Catalog/Helper Catalog/Observer Catalog/Plugin Catalog/Pricing Catalog/Ui Catalog/WidgetTest.php" }
+          - { name: catalog-controller, dirs: "Catalog/Controller" }
+          - { name: configurable, dirs: "ConfigurableProduct SalesRule" }
+          - { name: graphql-stock, dirs: "CatalogGraphQl GraphQl CatalogInventory Indexer MysqlMq" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ matrix.code.sha }}
+          path: main
+          fetch-depth: 1
+      - uses: mage-os/github-actions/warden/setup-environment@main
+        with:
+          run_composer_install: 1
+          php_version: "8.4"
+          database: "mariadb:11.8"
+          search: "opensearch:3.4"
+          rabbitmq: "rabbitmq:4.2"
+          redis: "redis:7.4"
+          varnish: "varnish:8.0"
+          base_directory: "./main"
+      - uses: mage-os/github-actions/warden/integration-tests@main
+        with:
+          search: "opensearch:3.4"
+          rabbitmq: "rabbitmq:4.2"
+          redis: "redis:7.4"
+          run_memory_test: 0
+          run_magento_integration_tests: 0
+          run_magento_integration_tests_real_suite: 0
+          base_directory: "./main"
+      - name: Select the tests of this part
+        working-directory: ./main/dev/tests/integration
+        env:
+          DIRS: ${{ matrix.part.dirs }}
+        run: |
+          sudo chmod -R a+rwX .
+          python3 - <<'P'
+          import os, re
+          out = []
+          for d in os.environ['DIRS'].split():
+              p = 'testsuite/Magento/' + d
+              if not os.path.exists(p):
+                  raise SystemExit('missing ' + p)
+              if p.endswith('.php'):
+                  out.append('<file>%s</file>' % p)
+                  continue
+              out.append('<directory>%s</directory>' % p)
+              for root, _, files in os.walk(p):
+                  out += ['<exclude>%s/%s</exclude>' % (root, f) for f in files
+                          if f.endswith('AbstractTest.php') or (f.startswith('Abstract') and f.endswith('Test.php'))]
+          s = open('phpunit.xml.dist').read()
+          suite = '<testsuites><testsuite name="Selected">' + ''.join(out) + '</testsuite></testsuites>'
+          s = re.sub(r'<testsuites>.*?</testsuites>', lambda m: suite + '<groups><exclude><group>integrationIgnore</group></exclude></groups>', s, flags=re.S)
+          open('phpunit-ci.xml', 'w').write(s)
+          P
+      - name: Run the tests
+        working-directory: ./main
+        run: |
+          mkdir -p ci-output && chmod 777 ci-output
+          export WARDEN="$(dirname $(pwd))/warden/bin/warden"
+          ${WARDEN} env exec -T --workdir /var/www/html/dev/tests/integration php-fpm ../../../vendor/bin/phpunit --configuration phpunit-ci.xml --log-junit=../../../ci-output/junit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.code.name }}-${{ matrix.part.name }}
+          path: main/ci-output/junit.xml
+          if-no-files-found: ignore
