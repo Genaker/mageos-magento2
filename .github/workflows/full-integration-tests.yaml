@@ -1,6 +1,8 @@
 name: Integration Tests - Full Test Suite
 run-name: ${{ github.actor }} is running Full Integration Test Suite
 on:
+  push:
+    branches: ['ci/**']
   workflow_dispatch:
     inputs:
       test_directory:
